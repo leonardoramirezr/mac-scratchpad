@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import QuartzCore
 
 class EditorTextView: NumberedTextView {
     private var isPastingPlainText = false
@@ -247,8 +246,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         }
         self.rootView = root
         setTableOfContentsEnabled(defaults.bool(forKey: tableOfContentsKey))
-        TOCDebug.watch(editScrollView, named: "editor", animator: scrollAnimator)
-        TOCDebug.watch(previewScrollView, named: "preview", animator: scrollAnimator)
 
         // A single-window app: keeps AppKit from adding tab items to the View menu.
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -679,8 +676,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     /// heading is at the top: as far from it as the note's first line is when scrolled to
     /// the top. In the editor the cursor goes to the start of the heading.
     private func scrollToHeading(_ heading: MarkdownRenderer.Heading) {
-        TOCDebug.lastClick = CACurrentMediaTime()
-        TOCDebug.log("clicked \(heading) in the \(markdownSwitch.state == .on ? "preview" : "editor")")
         let view: NSTextView
         let location: Int
         if markdownSwitch.state == .on {
@@ -691,18 +686,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
             view = textView
             let length = (textView.string as NSString).length
             location = editorLocation(ofLine: heading.line) ?? min(heading.location, length)
-            TOCDebug.log("editor: length \(length), line starts at \(editorLocation(ofLine: heading.line).map { String($0) } ?? "nil"), using \(location)")
             moveEditorCursor(to: location)
-            TOCDebug.log("editor: cursor now \(textView.selectedRange()), first responder \(String(describing: window.firstResponder))")
         }
 
         guard let scrollView = view.enclosingScrollView,
               let top = lineTop(ofCharacterAt: location, in: view)
-        else {
-            TOCDebug.log("no scroll view or line top")
-            return
-        }
-        TOCDebug.log("line top \(top); \(TOCDebug.describe(scrollView))")
+        else { return }
         scrollAnimator.scroll(
             scrollView,
             to: NSPoint(x: scrollView.contentView.bounds.minX, y: top),
@@ -752,11 +741,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         // which limits how far it can scroll, are both final.
         layoutManager.ensureLayout(for: textContainer)
         let glyph = layoutManager.glyphIndexForCharacter(at: min(location, length - 1))
-        TOCDebug.log(
-            "lineTop: character \(min(location, length - 1)) of \(length), glyph \(glyph) of \(layoutManager.numberOfGlyphs), "
-                + "fragment \(layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)), "
-                + "non-contiguous \(layoutManager.allowsNonContiguousLayout), used \(layoutManager.usedRect(for: textContainer))"
-        )
         return layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
     }
 

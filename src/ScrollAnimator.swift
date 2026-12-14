@@ -19,15 +19,12 @@ final class ScrollAnimator: NSObject {
     /// Watches for the clicks, keys and scrolling that stop the animation.
     private var eventMonitor: Any?
 
-    var isAnimating: Bool { displayLink != nil }
-
     /// Scrolls until `point` of the document is at the top-left corner of the scroll view,
     /// or as close to it as the document allows.
     func scroll(_ scrollView: NSScrollView, to point: NSPoint, duration: TimeInterval) {
         stop()
         let clipView = scrollView.contentView
         let target = clipView.constrainBoundsRect(NSRect(origin: point, size: clipView.bounds.size)).origin
-        TOCDebug.log("animator: asked for \(point), constrained to \(target), from \(clipView.bounds.origin)")
         guard duration > 0, target != clipView.bounds.origin else {
             move(scrollView, to: target)
             return
@@ -44,7 +41,6 @@ final class ScrollAnimator: NSObject {
             displayLink = link
             watchForInterruptions()
         } else {
-            TOCDebug.log("animator: no display link, jumping")
             move(scrollView, to: target)
         }
     }
@@ -78,7 +74,6 @@ final class ScrollAnimator: NSObject {
                   hit.isDescendant(of: scrollView)
             else { return }
         }
-        TOCDebug.log("animator: stopped by event \(event.type.rawValue)")
         stop()
     }
 
@@ -97,7 +92,6 @@ final class ScrollAnimator: NSObject {
             y: startOrigin.y + (targetOrigin.y - startOrigin.y) * eased
         ))
         if progress >= 1 {
-            TOCDebug.log("animator: arrived at \(scrollView.contentView.bounds.origin)")
             stop()
         }
     }
