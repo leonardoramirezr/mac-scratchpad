@@ -144,6 +144,49 @@ enum MarkdownRenderer {
         return result
     }
 
+    // MARK: - Headings
+
+    /// A heading of the note, as the table of contents lists it.
+    struct Heading: Equatable {
+        /// 1 for `#` up to 6 for `######`.
+        let level: Int
+        /// Its text as the preview shows it, without Markdown such as `**` or link targets.
+        let title: String
+        /// The Markdown line it's on, counting from 1, as `sourceLineAttribute` records it.
+        let line: Int
+        /// Where that line starts in the Markdown, as a UTF-16 offset.
+        let location: Int
+    }
+
+    /// The headings the preview shows, `#` to `######`, in order. As in `render`, lines in
+    /// fenced code blocks aren't headings.
+    static func headings(in markdown: String) -> [Heading] {
+        var headings: [Heading] = []
+        var lineStart = 0
+        var isInCodeBlock = false
+        for (index, rawLine) in markdown.components(separatedBy: "\n").enumerated() {
+            let location = lineStart
+            lineStart += (rawLine as NSString).length + 1
+
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                isInCodeBlock.toggle()
+                continue
+            }
+            guard !isInCodeBlock, let level = headingLevel(trimmed) else { continue }
+
+            let text = String(trimmed.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = inlineAttributedString(
+                text,
+                font: NSFont.systemFont(ofSize: 13),
+                typeface: .sans,
+                color: .textColor
+            ).string
+            headings.append(Heading(level: level, title: title, line: index + 1, location: location))
+        }
+        return headings
+    }
+
     /// Marks the paragraphs appended since `start`, in order, with the Markdown lines they
     /// came from. Paragraphs past the end of `lineNumbers`, such as the blank one after a
     /// list, get no number.
