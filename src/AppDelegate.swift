@@ -674,10 +674,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
 
     /// Scrolls the editor, or the preview while it's showing, over half a second until the
     /// heading is at the top: as far from it as the note's first line is when scrolled to
-    /// the top. In the editor the cursor goes to the start of the heading.
+    /// the top. In the editor the cursor then goes to the start of the heading.
     private func scrollToHeading(_ heading: MarkdownRenderer.Heading) {
         let view: NSTextView
         let location: Int
+        var arrived: (() -> Void)?
         if markdownSwitch.state == .on {
             guard let paragraph = previewLocation(ofSourceLine: heading.line) else { return }
             view = previewTextView
@@ -685,8 +686,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         } else {
             view = textView
             location = min(heading.location, (textView.string as NSString).length)
-            textView.setSelectedRange(NSRange(location: location, length: 0))
-            window.makeFirstResponder(textView)
+            // Only once the heading is at the top: moved earlier, the cursor would have the
+            // editor scroll to it on its own, out of step with the animation.
+            arrived = { [weak self] in
+                guard let self, self.markdownSwitch.state == .off else { return }
+                self.textView.setSelectedRange(NSRange(location: location, length: 0))
+                self.window.makeFirstResponder(self.textView)
+            }
         }
 
         guard let scrollView = view.enclosingScrollView,
@@ -695,7 +701,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         scrollAnimator.scroll(
             scrollView,
             to: NSPoint(x: scrollView.contentView.bounds.minX, y: top),
-            duration: headingScrollDuration
+            duration: headingScrollDuration,
+            completion: arrived
         )
     }
 
