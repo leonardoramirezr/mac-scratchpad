@@ -42,6 +42,10 @@ scratchpad.
   paragraph, list item, quote, line of code and table row shows the number of
   the Markdown line it came from, so the same number points at the same text in
   both views. The choice is remembered between launches.
+- **Table of contents** — `View ▸ Table of Contents` turns on a list of the
+  note's headings that slides in from the left when the pointer reaches the
+  left edge of the window. Clicking a heading scrolls to it, over half a
+  second, until it's at the top. See [Table of contents](#table-of-contents).
 - **Centered / focus layout** — the "Center" switch constrains text to a
   fixed page width and centers it in the window, for a more comfortable
   reading and writing measure on wide screens.
@@ -119,6 +123,27 @@ box, shows a second row with a replace field:
 Only the editor can be changed: while the Markdown preview is showing, the
 replace row is greyed out.
 
+## Table of contents
+
+`View ▸ Table of Contents` turns the table of contents on or off. It's only
+turned on from the menu, and the choice is remembered between launches. While
+it's on:
+
+- Move the pointer to the left edge of the window (in full screen, the left
+  edge of the screen) and the table of contents slides in over the window from
+  the left, over the LLM Responds panel too if it's open. Move the pointer off
+  it, to the right, and it slides away again.
+- It lists the note's headings, `#` to `######`, indented by level, with the
+  top level in bold. Lines in fenced code blocks aren't headings. Long headings
+  wrap onto more lines.
+- Click a heading to go to it: the editor scrolls for half a second, easing in
+  and out, until the heading is at the top, as far from it as the first line of
+  the note is, and the cursor goes to the start of the heading. Near the end
+  of the note it scrolls as far as it can. While the Markdown preview is
+  showing, the preview scrolls to the heading instead.
+- Scrolling the text with the trackpad or the mouse, clicking or typing during
+  that half second stops the scroll where it is.
+
 ## LLM Responds
 
 A side panel that answers the same question about your note whenever you ask,
@@ -190,6 +215,8 @@ src/
   AppDelegate.swift        # Window, UI layout, and app lifecycle
   FindBar.swift            # Find and replace box (fields, option toggles, match highlighting)
   NumberedTextView.swift   # Text view with a line-number gutter (editor and preview)
+  TableOfContents.swift    # Table of contents panel and the window view that slides it in from the left edge
+  ScrollAnimator.swift     # Scrolls a scroll view over a set time, easing in and out
   TextSearch.swift         # Finds matches (case, whole words, diacritics, regex) and their replacements
   MarkdownRenderer.swift   # Custom Markdown → NSAttributedString renderer
   RichTextPaste.swift      # Reads pasted rich text (HTML, web archives, RTF) as Markdown

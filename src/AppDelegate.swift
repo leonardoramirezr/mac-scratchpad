@@ -168,6 +168,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     var findBar: FindBarView?
     var isFindBarVisible: Bool { findBar?.superview != nil }
 
+    /// The window's content: the split view, with the table of contents sliding over it.
+    var rootView: EdgeRevealView!
+    var tableOfContents: TableOfContentsView?
+    let tableOfContentsKey = "showsTableOfContents"
+    var isTableOfContentsEnabled = false
+    let scrollAnimator = ScrollAnimator()
+    /// How long clicking a heading in the table of contents takes to scroll to it.
+    let headingScrollDuration: TimeInterval = 0.5
+
     /// Whichever of the editor and the Markdown preview is showing.
     var visibleTextView: NSTextView {
         if markdownSwitch.state == .on {
@@ -226,7 +235,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         splitView.dividerStyle = .thin
         splitView.delegate = self
         splitView.addSubview(container)
+        splitView.autoresizingMask = [.width, .height]
         self.splitView = splitView
+
+        let root = EdgeRevealView(frame: splitView.frame)
+        root.addSubview(splitView)
+        root.panelWidth = TableOfContentsView.preferredWidth
+        root.onReveal = { [weak self] in
+            self?.updateTableOfContents()
+        }
+        self.rootView = root
+        setTableOfContentsEnabled(defaults.bool(forKey: tableOfContentsKey))
 
         // A single-window app: keeps AppKit from adding tab items to the View menu.
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -331,6 +350,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         lineNumbersItem.target = self
         viewMenu.addItem(lineNumbersItem)
 
+        let tableOfContentsItem = NSMenuItem(
+            title: "Table of Contents",
+            action: #selector(toggleTableOfContents(_:)),
+            keyEquivalent: ""
+        )
+        tableOfContentsItem.target = self
+        tableOfContentsItem.toolTip = "While it's on, move the pointer to the left edge of the window to see the note's headings"
+        viewMenu.addItem(tableOfContentsItem)
+
         let llmPanelItem = NSMenuItem(
             title: "Show LLM Responds",
             action: #selector(toggleLLMPanel(_:)),
@@ -365,7 +393,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
             defer: false
         )
         window.title = "Scratchpad"
-        window.contentView = splitView
+        window.contentView = root
         window.center()
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.makeKeyAndOrderFront(nil)
@@ -541,6 +569,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     }
 
     @objc func toggleMarkdownPreview(_ sender: NSSwitch) {
+        scrollAnimator.stop()
         if sender.state == .on {
             renderPreview()
             editScrollView.removeFromSuperview()
@@ -608,6 +637,115 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     private func applyLineNumberFontSize() {
         textView.lineNumberFontSize = max((fontSize * 0.8).rounded(), 9)
         previewTextView.lineNumberFontSize = max((previewBaseSize * 0.8).rounded(), 9)
+    }
+
+    // MARK: - Table of contents
+
+    @objc func toggleTableOfContents(_ sender: Any?) {
+        setTableOfContentsEnabled(!isTableOfContentsEnabled)
+    }
+
+    /// While it's on, the pointer at the window's left edge slides the table of contents
+    /// in. The choice is remembered.
+    private func setTableOfContentsEnabled(_ enabled: Bool) {
+        isTableOfContentsEnabled = enabled
+        defaults.set(enabled, forKey: tableOfContentsKey)
+        if enabled, tableOfContents == nil {
+            let panel = TableOfContentsView(frame: NSRect(
+                x: 0,
+                y: 0,
+                width: TableOfContentsView.preferredWidth,
+                height: rootView.bounds.height
+            ))
+            panel.onSelect = { [weak self] heading in
+                self?.scrollToHeading(heading)
+            }
+            tableOfContents = panel
+            rootView.panel = panel
+        }
+        rootView.revealsPanel = enabled
+    }
+
+    /// The headings come from the editor's text, which the preview shows as it was when
+    /// it was turned on.
+    private func updateTableOfContents() {
+        tableOfContents?.headings = MarkdownRenderer.headings(in: textView.string)
+    }
+
+    /// Scrolls the editor, or the preview while it's showing, over half a second until the
+    /// heading is at the top: as far from it as the note's first line is when scrolled to
+    /// the top. In the editor the cursor goes to the start of the heading.
+    private func scrollToHeading(_ heading: MarkdownRenderer.Heading) {
+        let view: NSTextView
+        let location: Int
+        if markdownSwitch.state == .on {
+            guard let paragraph = previewLocation(ofSourceLine: heading.line) else { return }
+            view = previewTextView
+            location = paragraph
+        } else {
+            view = textView
+            location = min(heading.location, (textView.string as NSString).length)
+            moveEditorCursor(to: location)
+        }
+
+        guard let scrollView = view.enclosingScrollView,
+              let top = lineTop(ofCharacterAt: location, in: view)
+        else { return }
+        // The scroll position is in the clip view's coordinates, where the text view doesn't
+        // always start at 0: the editor's frame can start tens of thousands of points above
+        // it. Measured from the text view, the target pointed past the end of the note.
+        let clipView = scrollView.contentView
+        let target = clipView.convert(NSPoint(x: 0, y: top), from: view)
+        scrollAnimator.scroll(
+            scrollView,
+            to: NSPoint(x: clipView.bounds.minX, y: target.y),
+            duration: headingScrollDuration
+        )
+    }
+
+    /// Puts the cursor at the heading without moving the text: the scroll that follows
+    /// brings the heading to the top.
+    private func moveEditorCursor(to location: Int) {
+        let clipView = editScrollView.contentView
+        let origin = clipView.bounds.origin
+        textView.setSelectedRange(NSRange(location: location, length: 0))
+        window.makeFirstResponder(textView)
+        if clipView.bounds.origin != origin {
+            clipView.scroll(to: origin)
+            editScrollView.reflectScrolledClipView(clipView)
+        }
+    }
+
+    /// The top of the line that holds the character at `location`, from the top of the
+    /// text container: in the text view, one top margin above the line. Scrolling there
+    /// leaves the line one top margin below the top of the view, where the first line sits.
+    private func lineTop(ofCharacterAt location: Int, in view: NSTextView) -> CGFloat? {
+        guard let layoutManager = view.layoutManager,
+              let textContainer = view.textContainer,
+              let length = view.textStorage?.length,
+              length > 0
+        else { return nil }
+        // The whole text is laid out, so the line's place and the text view's height,
+        // which limits how far it can scroll, are both final.
+        layoutManager.ensureLayout(for: textContainer)
+        let glyph = layoutManager.glyphIndexForCharacter(at: min(location, length - 1))
+        return layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+    }
+
+    /// Where the preview shows Markdown line `line`: the start of the first paragraph that
+    /// came from it, or from a line after it.
+    private func previewLocation(ofSourceLine line: Int) -> Int? {
+        guard let storage = previewTextView.textStorage else { return nil }
+        var location: Int?
+        storage.enumerateAttribute(
+            MarkdownRenderer.sourceLineAttribute,
+            in: NSRange(location: 0, length: storage.length)
+        ) { value, range, stop in
+            guard let number = value as? Int, number >= line else { return }
+            location = range.location
+            stop.pointee = true
+        }
+        return location
     }
 
     // MARK: - Settings
@@ -855,6 +993,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         case #selector(toggleLineNumbers(_:)):
             menuItem.title = showsLineNumbers ? "Hide Line Numbers" : "Show Line Numbers"
             return true
+        case #selector(toggleTableOfContents(_:)):
+            menuItem.state = isTableOfContentsEnabled ? .on : .off
+            return true
         case #selector(requestLLMResponse(_:)):
             return llmPanel?.isResponding != true
         case #selector(stopLLMResponse(_:)):
@@ -870,6 +1011,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         if let textView = notification.object as? NSTextView {
             defaults.set(textView.string, forKey: key)
             defaults.synchronize()
+        }
+        // Typing while the pointer rests on the table of contents keeps it up to date.
+        if rootView?.isPanelShown == true {
+            updateTableOfContents()
         }
     }
 
