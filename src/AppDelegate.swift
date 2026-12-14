@@ -684,38 +684,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
             location = paragraph
         } else {
             view = textView
-            let length = (textView.string as NSString).length
-            location = editorLocation(ofLine: heading.line) ?? min(heading.location, length)
+            location = min(heading.location, (textView.string as NSString).length)
             moveEditorCursor(to: location)
         }
 
         guard let scrollView = view.enclosingScrollView,
               let top = lineTop(ofCharacterAt: location, in: view)
         else { return }
+        // The scroll position is in the clip view's coordinates, where the text view doesn't
+        // always start at 0: the editor's frame can start tens of thousands of points above
+        // it. Measured from the text view, the target pointed past the end of the note.
+        let clipView = scrollView.contentView
+        let target = clipView.convert(NSPoint(x: 0, y: top), from: view)
         scrollAnimator.scroll(
             scrollView,
-            to: NSPoint(x: scrollView.contentView.bounds.minX, y: top),
+            to: NSPoint(x: clipView.bounds.minX, y: target.y),
             duration: headingScrollDuration
         )
     }
 
-    /// Where line `line` (counting from 1) of the editor's text starts. Lines end at `\n`,
-    /// as the Markdown renderer splits them.
-    private func editorLocation(ofLine line: Int) -> Int? {
-        let text = textView.string as NSString
-        var location = 0
-        for _ in 1..<max(line, 1) {
-            let rest = NSRange(location: location, length: text.length - location)
-            let newline = text.range(of: "\n", options: .literal, range: rest)
-            guard newline.location != NSNotFound else { return nil }
-            location = NSMaxRange(newline)
-        }
-        return location
-    }
-
-    /// Puts the cursor at the heading before the scroll starts, without moving the text.
-    /// The editor brings its cursor into view on its own; left where it was, often at the
-    /// end of the note, the cursor would take the editor back there.
+    /// Puts the cursor at the heading without moving the text: the scroll that follows
+    /// brings the heading to the top.
     private func moveEditorCursor(to location: Int) {
         let clipView = editScrollView.contentView
         let origin = clipView.bounds.origin
@@ -728,9 +717,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     }
 
     /// The top of the line that holds the character at `location`, from the top of the
-    /// text container. The text view's frame starts at the top of the scroll view's
-    /// document, so scrolling the document to this point leaves the line one top margin
-    /// below the top of the view, where the first line sits.
+    /// text container: in the text view, one top margin above the line. Scrolling there
+    /// leaves the line one top margin below the top of the view, where the first line sits.
     private func lineTop(ofCharacterAt location: Int, in view: NSTextView) -> CGFloat? {
         guard let layoutManager = view.layoutManager,
               let textContainer = view.textContainer,
