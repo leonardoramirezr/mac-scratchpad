@@ -16,31 +16,22 @@ final class ScrollAnimator: NSObject {
     private var targetOrigin = NSPoint.zero
     private var startTime: CFTimeInterval = 0
     private var duration: CFTimeInterval = 0
-    /// Called once the text has arrived, unless the animation is stopped on the way.
-    private var completion: (() -> Void)?
     /// Watches for the clicks, keys and scrolling that stop the animation.
     private var eventMonitor: Any?
 
     /// Scrolls until `point` of the document is at the top-left corner of the scroll view,
-    /// or as close to it as the document allows, then calls `completion`.
-    func scroll(
-        _ scrollView: NSScrollView,
-        to point: NSPoint,
-        duration: TimeInterval,
-        completion: (() -> Void)? = nil
-    ) {
+    /// or as close to it as the document allows.
+    func scroll(_ scrollView: NSScrollView, to point: NSPoint, duration: TimeInterval) {
         stop()
         let clipView = scrollView.contentView
         let target = clipView.constrainBoundsRect(NSRect(origin: point, size: clipView.bounds.size)).origin
         guard duration > 0, target != clipView.bounds.origin else {
             move(scrollView, to: target)
-            completion?()
             return
         }
 
         if #available(macOS 14, *) {
             self.scrollView = scrollView
-            self.completion = completion
             startOrigin = clipView.bounds.origin
             targetOrigin = target
             startTime = CACurrentMediaTime()
@@ -51,28 +42,20 @@ final class ScrollAnimator: NSObject {
             watchForInterruptions()
         } else {
             move(scrollView, to: target)
-            completion?()
         }
     }
 
-    /// Stops where the text is now, without calling the completion.
+    /// Stops where the text is now.
     func stop() {
         if #available(macOS 14, *) {
             (displayLink as? CADisplayLink)?.invalidate()
         }
         displayLink = nil
         scrollView = nil
-        completion = nil
         if let eventMonitor {
             NSEvent.removeMonitor(eventMonitor)
         }
         eventMonitor = nil
-    }
-
-    private func finish() {
-        let completion = self.completion
-        stop()
-        completion?()
     }
 
     private func watchForInterruptions() {
@@ -109,7 +92,7 @@ final class ScrollAnimator: NSObject {
             y: startOrigin.y + (targetOrigin.y - startOrigin.y) * eased
         ))
         if progress >= 1 {
-            finish()
+            stop()
         }
     }
 

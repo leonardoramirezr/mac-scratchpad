@@ -138,7 +138,7 @@ it's on:
   wrap onto more lines.
 - Click a heading to go to it: the editor scrolls for half a second, easing in
   and out, until the heading is at the top, as far from it as the first line of
-  the note is. Then the cursor goes to the start of the heading. Near the end
+  the note is, and the cursor goes to the start of the heading. Near the end
   of the note it scrolls as far as it can. While the Markdown preview is
   showing, the preview scrolls to the heading instead.
 - Scrolling the text with the trackpad or the mouse, clicking or typing during

@@ -674,25 +674,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
 
     /// Scrolls the editor, or the preview while it's showing, over half a second until the
     /// heading is at the top: as far from it as the note's first line is when scrolled to
-    /// the top. In the editor the cursor then goes to the start of the heading.
+    /// the top. In the editor the cursor goes to the start of the heading.
     private func scrollToHeading(_ heading: MarkdownRenderer.Heading) {
         let view: NSTextView
         let location: Int
-        var arrived: (() -> Void)?
         if markdownSwitch.state == .on {
             guard let paragraph = previewLocation(ofSourceLine: heading.line) else { return }
             view = previewTextView
             location = paragraph
         } else {
             view = textView
-            location = min(heading.location, (textView.string as NSString).length)
-            // Only once the heading is at the top: moved earlier, the cursor would have the
-            // editor scroll to it on its own, out of step with the animation.
-            arrived = { [weak self] in
-                guard let self, self.markdownSwitch.state == .off else { return }
-                self.textView.setSelectedRange(NSRange(location: location, length: 0))
-                self.window.makeFirstResponder(self.textView)
-            }
+            let length = (textView.string as NSString).length
+            location = editorLocation(ofLine: heading.line) ?? min(heading.location, length)
+            moveEditorCursor(to: location)
         }
 
         guard let scrollView = view.enclosingScrollView,
@@ -701,9 +695,36 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         scrollAnimator.scroll(
             scrollView,
             to: NSPoint(x: scrollView.contentView.bounds.minX, y: top),
-            duration: headingScrollDuration,
-            completion: arrived
+            duration: headingScrollDuration
         )
+    }
+
+    /// Where line `line` (counting from 1) of the editor's text starts. Lines end at `\n`,
+    /// as the Markdown renderer splits them.
+    private func editorLocation(ofLine line: Int) -> Int? {
+        let text = textView.string as NSString
+        var location = 0
+        for _ in 1..<max(line, 1) {
+            let rest = NSRange(location: location, length: text.length - location)
+            let newline = text.range(of: "\n", options: .literal, range: rest)
+            guard newline.location != NSNotFound else { return nil }
+            location = NSMaxRange(newline)
+        }
+        return location
+    }
+
+    /// Puts the cursor at the heading before the scroll starts, without moving the text.
+    /// The editor brings its cursor into view on its own; left where it was, often at the
+    /// end of the note, the cursor would take the editor back there.
+    private func moveEditorCursor(to location: Int) {
+        let clipView = editScrollView.contentView
+        let origin = clipView.bounds.origin
+        textView.setSelectedRange(NSRange(location: location, length: 0))
+        window.makeFirstResponder(textView)
+        if clipView.bounds.origin != origin {
+            clipView.scroll(to: origin)
+            editScrollView.reflectScrolledClipView(clipView)
+        }
     }
 
     /// The top of the line that holds the character at `location`, from the top of the
@@ -712,9 +733,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     /// below the top of the view, where the first line sits.
     private func lineTop(ofCharacterAt location: Int, in view: NSTextView) -> CGFloat? {
         guard let layoutManager = view.layoutManager,
+              let textContainer = view.textContainer,
               let length = view.textStorage?.length,
               length > 0
         else { return nil }
+        // The whole text is laid out, so the line's place and the text view's height,
+        // which limits how far it can scroll, are both final.
+        layoutManager.ensureLayout(for: textContainer)
         let glyph = layoutManager.glyphIndexForCharacter(at: min(location, length - 1))
         return layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
     }
