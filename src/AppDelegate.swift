@@ -502,9 +502,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         // TextKit 1, like the preview: the find bar highlights matches with temporary
         // attributes, which TextKit 2 text views don't reliably draw.
         let textView = EditorTextView(usingTextLayoutManager: false)
-        textView.frame = scrollView.bounds
+        let contentSize = scrollView.contentSize
+        textView.frame = NSRect(origin: .zero, size: contentSize)
         textView.textContainer?.containerSize = NSSize(
-            width: scrollView.bounds.width,
+            width: contentSize.width,
             height: CGFloat.greatestFiniteMagnitude
         )
         textView.textContainer?.widthTracksTextView = true
@@ -512,9 +513,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         textView.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         textView.setMargins(editBaseInset)
         textView.string = defaults.string(forKey: key) ?? ""
+        // The text view is as wide as the clip view and its lines wrap at that width, so
+        // a narrower window rewraps them instead of scrolling sideways.
         textView.autoresizingMask = [.width, .height]
         textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = true
+        textView.isHorizontallyResizable = false
         textView.maxSize = NSSize(
             width: CGFloat.greatestFiniteMagnitude,
             height: CGFloat.greatestFiniteMagnitude
@@ -544,9 +547,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         let textView = NumberedTextView(usingTextLayoutManager: false)
         // Beside each paragraph, the number of the Markdown line it came from.
         textView.numbering = .markdownSource
-        textView.frame = scrollView.bounds
+        let contentSize = scrollView.contentSize
+        textView.frame = NSRect(origin: .zero, size: contentSize)
         textView.textContainer?.containerSize = NSSize(
-            width: scrollView.bounds.width,
+            width: contentSize.width,
             height: CGFloat.greatestFiniteMagnitude
         )
         textView.textContainer?.widthTracksTextView = true
@@ -555,9 +559,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         textView.isSelectable = true
         textView.drawsBackground = true
         textView.setMargins(previewBaseInset)
+        // The text view is as wide as the clip view and its lines wrap at that width, so
+        // a narrower window rewraps them instead of scrolling sideways.
         textView.autoresizingMask = [.width, .height]
         textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = true
+        textView.isHorizontallyResizable = false
         textView.maxSize = NSSize(
             width: CGFloat.greatestFiniteMagnitude,
             height: CGFloat.greatestFiniteMagnitude
