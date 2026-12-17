@@ -198,6 +198,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
     var fontSize = SettingsWindowController.defaultFontSize
     let typefaceKey = "markdownTypeface"
     var typeface: Typeface = .serif
+    /// Off unless turned on in Settings: `bool(forKey:)` reads a missing key as false.
+    let opensInFullScreenKey = "opensInFullScreen"
     var settingsWindowController: SettingsWindowController?
 
     /// The Markdown preview reads one point larger than the editor,
@@ -397,7 +399,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         window.center()
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.makeKeyAndOrderFront(nil)
-        window.toggleFullScreen(nil)
+        if defaults.bool(forKey: opensInFullScreenKey) {
+            window.toggleFullScreen(nil)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -761,18 +765,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSSplitViewDelegate, NSMenuI
         if let existing = settingsWindowController {
             controller = existing
         } else {
-            controller = SettingsWindowController(fontSize: fontSize, typeface: typeface)
+            controller = SettingsWindowController(
+                fontSize: fontSize,
+                typeface: typeface,
+                opensInFullScreen: defaults.bool(forKey: opensInFullScreenKey)
+            )
             controller.onFontSizeChange = { [weak self] size in
                 self?.applyFontSize(size)
             }
             controller.onTypefaceChange = { [weak self] typeface in
                 self?.applyTypeface(typeface)
             }
+            controller.onOpensInFullScreenChange = { [weak self] enabled in
+                guard let self = self else { return }
+                self.defaults.set(enabled, forKey: self.opensInFullScreenKey)
+            }
             settingsWindowController = controller
         }
 
         controller.showFontSize(fontSize)
         controller.showTypeface(typeface)
+        controller.showOpensInFullScreen(defaults.bool(forKey: opensInFullScreenKey))
         if controller.window?.isVisible != true {
             controller.window?.center()
         }

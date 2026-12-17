@@ -7,10 +7,10 @@
 A minimal, distraction-free notepad for macOS. Built with plain AppKit — no
 Xcode project, no dependencies, just Swift and system frameworks.
 
-Scratchpad opens full-screen with a single text area. Your text is saved
+Scratchpad opens a single window with a single text area. Your text is saved
 automatically as you type, so there's nothing to name and nothing to save.
-It's meant to stay open in its own Space as a permanent, always-available
-scratchpad.
+Turn on "Open in full screen" in Settings and it opens in its own Space, as a
+permanent, always-available scratchpad.
 
 ![Scratchpad](docs/images/Screenshot.png)
 
@@ -67,8 +67,9 @@ scratchpad.
   time you ask, the prompt is sent together with the note as it is right
   now, and the new answer replaces the previous one. See
   [LLM Responds](#llm-responds).
-- **Launches full-screen** — opens maximized/full-screen by default to get
-  out of your way immediately.
+- **Optional full-screen launch** — the "Open in full screen" checkbox in
+  Settings makes Scratchpad open full-screen, in its own Space. It's off by
+  default, and the change takes effect the next time the app opens.
 - **Tiny footprint** — a single-window AppKit app with no external
   dependencies, compiled directly with `swiftc`.
 
@@ -224,7 +225,7 @@ src/
   MarkdownConverter.swift  # HTML → Markdown translation
   RichTextDocument.swift   # Rich text (RTF) paragraphs → HTML, inferring headings and code
   Fonts.swift              # Bundled typefaces (IBM Plex Serif / Sans)
-  SettingsWindowController.swift  # Settings window (font size, Markdown font)
+  SettingsWindowController.swift  # Settings window (font size, Markdown font, full screen)
   LLMRespondsView.swift    # LLM Responds side panel (prompt, answer, connection)
   LLMClient.swift          # OpenAI-compatible Chat Completions client (streaming)
   Keychain.swift           # Keychain storage for the API key
